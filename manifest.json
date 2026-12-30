@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "name": "YouTube fullscreen M4/M5 skip",
+  "version": "1.0",
+  "description": "In fullscreen YouTube, mouse 4/5 skip back/forward 10s.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "yt-sidebuttons@wodgey",
+      "strict_min_version": "162.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "content_scripts": [
+    { "matches": ["*://*.youtube.com/*"], "js": ["content.js"], "run_at": "document_start" }
+  ]
+}
