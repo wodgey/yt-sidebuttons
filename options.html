@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px system-ui; margin: 0; padding: 12px; background: #fff; color: #15141a; }
+  @media (prefers-color-scheme: dark) { body { background: #23222b; color: #fbfbfe; } }
+  fieldset { border: 0; padding: 0; margin: 12px 0 0; }
+  label { margin-right: 12px; }
+</style>
+<label><input type="checkbox" id="swap"> Swap M4 / M5 (M4 skips forward)</label>
+<fieldset>
+  <legend>Skip length</legend>
+  <label><input type="radio" name="seconds" value="3"> 3s</label>
+  <label><input type="radio" name="seconds" value="5"> 5s</label>
+  <label><input type="radio" name="seconds" value="10"> 10s</label>
+</fieldset>
+<script src="options.js"></script>
