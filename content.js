@@ -1,100 +1,146 @@
 "use strict";
-// Mouse button 3 = M4, 4 = M5
-const settings = { swap: false, seconds: 10, windowed: true };
-browser.storage.local.get(settings).then((v) => Object.assign(settings, v));
-browser.storage.onChanged.addListener((changes) => {
-  for (const [name, c] of Object.entries(changes)) settings[name] = c.newValue;
-});
+const ID = siteFor(location.hostname);
+const SITE = SITES[ID];
+let cfg = resolve({}, ID);
+const load = () => browser.storage.sync.get(null).then((s) => { cfg = resolve(s, ID); });
+load();
+browser.storage.onChanged.addListener(load);
 
-// YouTube's own shortcuts exist for 10s (J/L) and 5s (arrows): [back, forward]
-const SHORTCUTS = {
-  10: [["j", "KeyJ", 74], ["l", "KeyL", 76]],
-  5: [["ArrowLeft", "ArrowLeft", 37], ["ArrowRight", "ArrowRight", 39]],
-};
+const onScreen = (v) => v.offsetWidth && v.readyState;
+const area = (v) => v.offsetWidth * v.offsetHeight;
+const biggest = (root) => [...root.querySelectorAll("video")].filter(onScreen).sort((a, b) => area(b) - area(a))[0];
 
-const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname);
-const isFloatplane = /(^|\.)floatplane\.com$/.test(location.hostname);
-const PLAYER = isYouTube ? "#movie_player" : "#dv-web-player, .webPlayerSDKContainer";
-const FS_BUTTON = isYouTube ? ".ytp-fullscreen-button"
-  : isFloatplane ? ".vjs-fullscreen-control" : ".atvwebplayersdk-fullscreen-button";
-
-// The video actually on screen (Prime keeps hidden/spare <video> elements)
-const videoIn = (player) =>
-  [...player.querySelectorAll("video")].find((v) => v.offsetWidth && v.readyState);
-
-// Floatplane: go by where the video is on screen, not by the site's class names
-function findByPosition(x, y) {
-  const video = [...document.querySelectorAll("video")].find((v) => v.offsetWidth && v.readyState);
-  if (!video) return null;
-  const r = video.getBoundingClientRect();
-  return { player: video.closest(".video-js") ?? video.parentElement,
-           hovering: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom };
-}
-
-// The player under the pointer, or in fullscreen the one showing a video
-function findPlayer({ target, clientX, clientY }) {
-  if (isFloatplane) return findByPosition(clientX, clientY);
-  const under = target instanceof Element ? target.closest(PLAYER) : null;
-  if (under && videoIn(under)) return { player: under, hovering: true };
-  if (!document.fullscreenElement) return null;
-  const player = [...document.querySelectorAll(PLAYER)].find(videoIn);
-  return player ? { player, hovering: false } : null;
-}
-
-// Seek directly and show our own label (YouTube 3s, and everything on Prime)
-let label, timer;
-function seek(player, delta) {
-  const video = videoIn(player);
-  if (!video) return;
-  video.currentTime += delta;
-  label ??= Object.assign(document.createElement("div"), { style:
-    "position:absolute;top:45%;left:50%;transform:translateX(-50%);z-index:2147483647;" +
-    "padding:8px 16px;border-radius:6px;background:#000a;color:#fff;font-size:24px;pointer-events:none" });
-  label.textContent = (delta > 0 ? "+" : "\u2212") + Math.abs(delta) + "s";
-  player.append(label);
-  clearTimeout(timer);
-  timer = setTimeout(() => label.remove(), 700);
-}
-
-function skip(player, forward) {
-  const shortcut = isYouTube && SHORTCUTS[settings.seconds]?.[forward ? 1 : 0];
-  // Prime, 10s: press the player's own skip button if it is there
-  if (!isYouTube && !isFloatplane && settings.seconds === 10) {
-    const button = player.querySelector(`.atvwebplayersdk-fastseek${forward ? "forward" : "back"}-button`);
-    if (button) return button.click();
+// { player, video, hovering } for the player under the pointer (or the fullscreen one)
+function find(e) {
+  let player, video, hovering;
+  if (SITE.player) {
+    player = e.target instanceof Element ? e.target.closest(SITE.player) : null;
+    video = player && biggest(player);
+    hovering = Boolean(video);
+    if (!video && document.fullscreenElement) {
+      player = [...document.querySelectorAll(SITE.player)].find(biggest);
+      video = player && biggest(player);
+    }
+  } else {
+    // no known player element: go by where the video is on screen
+    video = biggest(document);
+    if (video) {
+      const r = video.getBoundingClientRect();
+      hovering = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      player = video.closest(".video-js") ?? video.parentElement;
+    }
   }
-  if (!shortcut) return seek(player, forward ? settings.seconds : -settings.seconds);
-  const [key, code, keyCode] = shortcut;
-  player.dispatchEvent(new KeyboardEvent("keydown",
-    { key, code, keyCode, which: keyCode, bubbles: true, cancelable: true }));
+  return video ? { player, video, hovering } : null;
 }
 
+let label, timer, total = 0;
+function show(video, text) {
+  if (!cfg.label) return;
+  label ??= document.createElement("div");
+  const r = video.getBoundingClientRect();
+  label.style.cssText = `position:fixed;left:${r.left + r.width / 2}px;top:${r.top + r.height * 0.45}px;` +
+    "transform:translate(-50%,-50%);z-index:2147483647;padding:8px 16px;border-radius:6px;" +
+    "background:#000c;color:#fff;font:24px system-ui;pointer-events:none";
+  label.textContent = text;
+  (document.fullscreenElement ?? document.documentElement).append(label);
+  clearTimeout(timer);
+  timer = setTimeout(() => { label.remove(); total = 0; }, 800);
+}
+
+function key(player, name, keyCode) {
+  player.dispatchEvent(new KeyboardEvent("keydown",
+    { key: name, code: name.length === 1 ? "Key" + name.toUpperCase() : name, keyCode, which: keyCode, bubbles: true, cancelable: true }));
+}
+
+// Netflix crashes if video.currentTime is set, so use its own player object
+function netflixSeek(delta) {
+  try {
+    const api = window.wrappedJSObject.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+    const player = api.getVideoPlayerBySessionId(api.getAllPlayerSessionIds()[0]);
+    player.seek(player.getCurrentTime() + delta * 1000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// A pretend mouse movement, so the site shows its full controls
+let wiggle = 0;
+function wake(video) {
+  const r = video.getBoundingClientRect();
+  wiggle = (wiggle + 7) % 40;
+  video.dispatchEvent(new MouseEvent("mousemove",
+    { bubbles: true, clientX: r.left + r.width / 2 + wiggle, clientY: r.top + r.height / 2 }));
+}
+
+// Returns true if our own label should show the skip
+function seek({ player, video }, seconds, forward) {
+  const delta = forward ? seconds : -seconds;
+  if (ID === "youtube" && seconds === 10) return key(player, forward ? "l" : "j", forward ? 76 : 74), false;
+  if (ID === "youtube" && seconds === 5) return key(player, forward ? "ArrowRight" : "ArrowLeft", forward ? 39 : 37), false;
+  if (ID === "prime" && seconds === 10) {
+    const button = player.querySelector(`.atvwebplayersdk-fastseek${forward ? "forward" : "back"}-button`);
+    if (button) return button.click(), false;
+  }
+  if (ID === "netflix") return netflixSeek(delta);
+  video.currentTime += delta;
+  return true;
+}
+
+function skip(found, forward) {
+  const seconds = cfg.split && !forward ? cfg.back : cfg.forward;
+  if (seek(found, seconds, forward)) {
+    const delta = forward ? seconds : -seconds;
+    total = Math.sign(total) === Math.sign(delta) ? total + delta : delta;
+    show(found.video, (total > 0 ? "+" : "\u2212") + Math.abs(total) + "s");
+  }
+  if (cfg.controls) wake(found.video);
+}
+
+// Mouse 4 / 5
 for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
-    if (e.button !== 3 && e.button !== 4) return;
-    // fullscreen: anywhere. Otherwise (if enabled): only with the pointer over the video
-    const found = findPlayer(e);
-    if (!found || (!document.fullscreenElement && !(settings.windowed && found.hovering))) return;
+    if (!cfg.enabled || (e.button !== 3 && e.button !== 4)) return;
+    const found = find(e);
+    if (!found || (!document.fullscreenElement && !(cfg.windowed && found.hovering))) return;
     // cancelling mouseup is what stops Firefox navigating
     if (type !== "pointerdown" && type !== "pointerup") e.preventDefault();
     e.stopImmediatePropagation();
-    if (type === "mouseup") skip(found.player, (e.button === 4) !== settings.swap);
+    if (type === "mouseup") skip(found, (e.button === 4) !== cfg.swap);
   }, true);
 }
 
-// Middle click on the video toggles fullscreen.
+// Middle click toggles fullscreen.
 // Entering needs about:config full-screen-api.mouse-event-allow-left-button-only = false
 for (const type of ["mousedown", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
-    if (e.button !== 1 || !(e.target instanceof Element)) return;
-    const found = findPlayer(e);
-    if (!found?.hovering || e.target.closest("a")) return; // links still open in a new tab
+    if (!cfg.enabled || !cfg.middle || e.button !== 1) return;
+    const found = find(e);
+    if (!found?.hovering || (e.target instanceof Element && e.target.closest("a"))) return;
     e.preventDefault(); // on mousedown this stops auto-scroll
     e.stopImmediatePropagation();
     if (type !== "mouseup") return;
-    const button = found.player.querySelector(FS_BUTTON);
+    const button = SITE.fs && found.player.querySelector(SITE.fs);
     if (button) button.click();
     else if (document.fullscreenElement) document.exitFullscreen();
-    else found.player.requestFullscreen();
+    else (found.video.closest(".video-js") ?? document.documentElement).requestFullscreen();
   }, true);
 }
+
+// Wheel changes volume
+let last = 0;
+window.addEventListener("wheel", (e) => {
+  if (!cfg.enabled || !cfg.wheel || !e.deltaY || e.ctrlKey) return;
+  const found = find(e);
+  if (!found?.hovering || (!document.fullscreenElement && !cfg.wheelWindowed)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.timeStamp - last < 60) return; // tame touchpads
+  last = e.timeStamp;
+  const up = e.deltaY < 0;
+  if (ID === "youtube") return key(found.player, up ? "ArrowUp" : "ArrowDown", up ? 38 : 40);
+  const v = found.video;
+  v.volume = Math.min(1, Math.max(0, v.volume + (up ? 0.05 : -0.05)));
+  if (up) v.muted = false;
+  show(v, `Volume ${Math.round(v.volume * 100)}%`);
+}, { capture: true, passive: false });

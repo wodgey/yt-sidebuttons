@@ -1,8 +1,8 @@
 {
-  "manifest_version": 2,
+  "manifest_version": 3,
   "name": "M4/M5 video skip",
-  "version": "1.6",
-  "description": "Mouse 4/5 skip and middle-click fullscreen on YouTube, Prime Video and Floatplane.",
+  "version": "2.0",
+  "description": "Mouse 4/5 skip, wheel volume and middle-click fullscreen on video sites.",
   "browser_specific_settings": {
     "gecko": {
       "id": "yt-sidebuttons@wodgey",
@@ -14,6 +14,41 @@
       }
     }
   },
+  "permissions": [
+    "storage",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.primevideo.com/*",
+    "*://*.amazon.co.uk/*",
+    "*://*.floatplane.com/*"
+  ],
+  "optional_host_permissions": [
+    "*://*.netflix.com/*",
+    "*://*.disneyplus.com/*",
+    "*://*.hulu.com/*"
+  ],
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "action": {
+    "default_icon": "icon-off.svg",
+    "default_title": "M4/M5 video skip",
+    "default_popup": "popup.html",
+    "default_area": "navbar"
+  },
+  "background": {
+    "scripts": [
+      "shared.js",
+      "background.js"
+    ]
+  },
+  "options_ui": {
+    "page": "options.html"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -23,15 +58,10 @@
         "*://*.floatplane.com/*"
       ],
       "js": [
+        "shared.js",
         "content.js"
       ],
       "run_at": "document_start"
     }
-  ],
-  "permissions": [
-    "storage"
-  ],
-  "options_ui": {
-    "page": "options.html"
-  }
+  ]
 }

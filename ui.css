@@ -1,0 +1,13 @@
+:root { color-scheme: light dark; --bg: #fff; --fg: #15141a; --line: #ccc; --accent: #0060df; }
+@media (prefers-color-scheme: dark) { :root { --bg: #23222b; --fg: #fbfbfe; --line: #555; --accent: #a78bfa; } }
+body { font: 14px system-ui; margin: 0; padding: 12px; background: var(--bg); color: var(--fg); }
+nav { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: inherit; padding: 6px 10px; cursor: pointer; font: inherit; }
+nav button.on { border-color: var(--accent); }
+label { display: block; margin: 6px 0; }
+fieldset { border: 0; padding: 0; margin: 0; }
+fieldset:disabled { opacity: .45; }
+input[type=number] { width: 5em; }
+small { display: block; opacity: .75; margin: 2px 0 8px; }
+a { color: var(--accent); }
+code { user-select: all; }
