@@ -1,6 +1,6 @@
 "use strict";
 // Mouse button 3 = M4, 4 = M5
-const settings = { swap: false, seconds: 10 };
+const settings = { swap: false, seconds: 10, windowed: true };
 browser.storage.local.get(settings).then((v) => Object.assign(settings, v));
 browser.storage.onChanged.addListener((changes) => {
   for (const [name, c] of Object.entries(changes)) settings[name] = c.newValue;
@@ -38,7 +38,10 @@ function skip(player, forward) {
 for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
     const player = document.getElementById("movie_player");
-    if ((e.button !== 3 && e.button !== 4) || !player || !document.fullscreenElement) return;
+    if ((e.button !== 3 && e.button !== 4) || !player) return;
+    // fullscreen: anywhere. Otherwise (if enabled): only with the pointer over the video
+    const hovering = e.target instanceof Node && player.contains(e.target);
+    if (!document.fullscreenElement && !(settings.windowed && hovering)) return;
     // cancelling mouseup is what stops Firefox navigating
     if (type !== "pointerdown" && type !== "pointerup") e.preventDefault();
     e.stopImmediatePropagation();

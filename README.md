@@ -2,7 +2,7 @@
 
 Firefox 162+ extension for youtube.com.
 
-- Fullscreen: mouse 4 / 5 skip back / forward 3, 5 or 10s.
+- Mouse 4 / 5 skip back / forward 3, 5 or 10s in fullscreen, or with the pointer over the video (optional).
 - Middle click on the video toggles fullscreen, without auto-scroll.
 - Options: swap buttons, choose skip length.
 
