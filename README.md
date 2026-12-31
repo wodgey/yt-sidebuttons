@@ -1,6 +1,6 @@
 # yt-sidebuttons
 
-Firefox 162+ extension for YouTube and Prime Video (primevideo.com, amazon.co.uk).
+Firefox 162+ extension for YouTube, Prime Video (primevideo.com, amazon.co.uk) and Floatplane.
 
 - Mouse 4 / 5 skip back / forward 3, 5 or 10s in fullscreen, or with the pointer over the video (optional).
 - Middle click on the video toggles fullscreen, without auto-scroll.

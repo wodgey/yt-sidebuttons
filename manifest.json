@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "name": "M4/M5 video skip (YouTube, Prime Video)",
-  "version": "1.5",
-  "description": "Mouse 4/5 skip and middle-click fullscreen on YouTube and Prime Video.",
+  "name": "M4/M5 video skip",
+  "version": "1.6",
+  "description": "Mouse 4/5 skip and middle-click fullscreen on YouTube, Prime Video and Floatplane.",
   "browser_specific_settings": {
     "gecko": {
       "id": "yt-sidebuttons@wodgey",
@@ -19,7 +19,8 @@
       "matches": [
         "*://*.youtube.com/*",
         "*://*.primevideo.com/*",
-        "*://*.amazon.co.uk/*"
+        "*://*.amazon.co.uk/*",
+        "*://*.floatplane.com/*"
       ],
       "js": [
         "content.js"

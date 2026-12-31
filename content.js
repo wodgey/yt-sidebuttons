@@ -13,15 +13,27 @@ const SHORTCUTS = {
 };
 
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname);
+const isFloatplane = /(^|\.)floatplane\.com$/.test(location.hostname);
 const PLAYER = isYouTube ? "#movie_player" : "#dv-web-player, .webPlayerSDKContainer";
-const FS_BUTTON = isYouTube ? ".ytp-fullscreen-button" : ".atvwebplayersdk-fullscreen-button";
+const FS_BUTTON = isYouTube ? ".ytp-fullscreen-button"
+  : isFloatplane ? ".vjs-fullscreen-control" : ".atvwebplayersdk-fullscreen-button";
 
 // The video actually on screen (Prime keeps hidden/spare <video> elements)
 const videoIn = (player) =>
   [...player.querySelectorAll("video")].find((v) => v.offsetWidth && v.readyState);
 
+// Floatplane: go by where the video is on screen, not by the site's class names
+function findByPosition(x, y) {
+  const video = [...document.querySelectorAll("video")].find((v) => v.offsetWidth && v.readyState);
+  if (!video) return null;
+  const r = video.getBoundingClientRect();
+  return { player: video.closest(".video-js") ?? video.parentElement,
+           hovering: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom };
+}
+
 // The player under the pointer, or in fullscreen the one showing a video
-function findPlayer(target) {
+function findPlayer({ target, clientX, clientY }) {
+  if (isFloatplane) return findByPosition(clientX, clientY);
   const under = target instanceof Element ? target.closest(PLAYER) : null;
   if (under && videoIn(under)) return { player: under, hovering: true };
   if (!document.fullscreenElement) return null;
@@ -46,6 +58,11 @@ function seek(player, delta) {
 
 function skip(player, forward) {
   const shortcut = isYouTube && SHORTCUTS[settings.seconds]?.[forward ? 1 : 0];
+  // Prime, 10s: press the player's own skip button if it is there
+  if (!isYouTube && !isFloatplane && settings.seconds === 10) {
+    const button = player.querySelector(`.atvwebplayersdk-fastseek${forward ? "forward" : "back"}-button`);
+    if (button) return button.click();
+  }
   if (!shortcut) return seek(player, forward ? settings.seconds : -settings.seconds);
   const [key, code, keyCode] = shortcut;
   player.dispatchEvent(new KeyboardEvent("keydown",
@@ -56,7 +73,7 @@ for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclic
   window.addEventListener(type, (e) => {
     if (e.button !== 3 && e.button !== 4) return;
     // fullscreen: anywhere. Otherwise (if enabled): only with the pointer over the video
-    const found = findPlayer(e.target);
+    const found = findPlayer(e);
     if (!found || (!document.fullscreenElement && !(settings.windowed && found.hovering))) return;
     // cancelling mouseup is what stops Firefox navigating
     if (type !== "pointerdown" && type !== "pointerup") e.preventDefault();
@@ -70,7 +87,7 @@ for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclic
 for (const type of ["mousedown", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
     if (e.button !== 1 || !(e.target instanceof Element)) return;
-    const found = findPlayer(e.target);
+    const found = findPlayer(e);
     if (!found?.hovering || e.target.closest("a")) return; // links still open in a new tab
     e.preventDefault(); // on mousedown this stops auto-scroll
     e.stopImmediatePropagation();
