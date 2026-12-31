@@ -12,14 +12,31 @@ const SHORTCUTS = {
   5: [["ArrowLeft", "ArrowLeft", 37], ["ArrowRight", "ArrowRight", 39]],
 };
 
-// No shortcut for 3s, so seek directly and show our own label
+const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname);
+const PLAYER = isYouTube ? "#movie_player" : "#dv-web-player, .webPlayerSDKContainer";
+const FS_BUTTON = isYouTube ? ".ytp-fullscreen-button" : ".atvwebplayersdk-fullscreen-button";
+
+// The video actually on screen (Prime keeps hidden/spare <video> elements)
+const videoIn = (player) =>
+  [...player.querySelectorAll("video")].find((v) => v.offsetWidth && v.readyState);
+
+// The player under the pointer, or in fullscreen the one showing a video
+function findPlayer(target) {
+  const under = target instanceof Element ? target.closest(PLAYER) : null;
+  if (under && videoIn(under)) return { player: under, hovering: true };
+  if (!document.fullscreenElement) return null;
+  const player = [...document.querySelectorAll(PLAYER)].find(videoIn);
+  return player ? { player, hovering: false } : null;
+}
+
+// Seek directly and show our own label (YouTube 3s, and everything on Prime)
 let label, timer;
 function seek(player, delta) {
-  const video = player.querySelector("video");
+  const video = videoIn(player);
   if (!video) return;
   video.currentTime += delta;
   label ??= Object.assign(document.createElement("div"), { style:
-    "position:absolute;top:45%;left:50%;transform:translateX(-50%);z-index:1000;" +
+    "position:absolute;top:45%;left:50%;transform:translateX(-50%);z-index:2147483647;" +
     "padding:8px 16px;border-radius:6px;background:#000a;color:#fff;font-size:24px;pointer-events:none" });
   label.textContent = (delta > 0 ? "+" : "\u2212") + Math.abs(delta) + "s";
   player.append(label);
@@ -28,7 +45,7 @@ function seek(player, delta) {
 }
 
 function skip(player, forward) {
-  const shortcut = SHORTCUTS[settings.seconds]?.[forward ? 1 : 0];
+  const shortcut = isYouTube && SHORTCUTS[settings.seconds]?.[forward ? 1 : 0];
   if (!shortcut) return seek(player, forward ? settings.seconds : -settings.seconds);
   const [key, code, keyCode] = shortcut;
   player.dispatchEvent(new KeyboardEvent("keydown",
@@ -37,15 +54,14 @@ function skip(player, forward) {
 
 for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
-    const player = document.getElementById("movie_player");
-    if ((e.button !== 3 && e.button !== 4) || !player) return;
+    if (e.button !== 3 && e.button !== 4) return;
     // fullscreen: anywhere. Otherwise (if enabled): only with the pointer over the video
-    const hovering = e.target instanceof Node && player.contains(e.target);
-    if (!document.fullscreenElement && !(settings.windowed && hovering)) return;
+    const found = findPlayer(e.target);
+    if (!found || (!document.fullscreenElement && !(settings.windowed && found.hovering))) return;
     // cancelling mouseup is what stops Firefox navigating
     if (type !== "pointerdown" && type !== "pointerup") e.preventDefault();
     e.stopImmediatePropagation();
-    if (type === "mouseup") skip(player, (e.button === 4) !== settings.swap);
+    if (type === "mouseup") skip(found.player, (e.button === 4) !== settings.swap);
   }, true);
 }
 
@@ -54,10 +70,14 @@ for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclic
 for (const type of ["mousedown", "mouseup", "auxclick"]) {
   window.addEventListener(type, (e) => {
     if (e.button !== 1 || !(e.target instanceof Element)) return;
-    const player = e.target.closest("#movie_player");
-    if (!player || e.target.closest("a")) return; // links still open in a new tab
+    const found = findPlayer(e.target);
+    if (!found?.hovering || e.target.closest("a")) return; // links still open in a new tab
     e.preventDefault(); // on mousedown this stops auto-scroll
     e.stopImmediatePropagation();
-    if (type === "mouseup") player.querySelector(".ytp-fullscreen-button")?.click();
+    if (type !== "mouseup") return;
+    const button = found.player.querySelector(FS_BUTTON);
+    if (button) button.click();
+    else if (document.fullscreenElement) document.exitFullscreen();
+    else found.player.requestFullscreen();
   }, true);
 }

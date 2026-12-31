@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "name": "YouTube fullscreen M4/M5 skip",
-  "version": "1.4",
-  "description": "Mouse 4/5 skip 3, 5 or 10s on YouTube (fullscreen, or over the video). Middle click on the video toggles fullscreen.",
+  "name": "M4/M5 video skip (YouTube, Prime Video)",
+  "version": "1.5",
+  "description": "Mouse 4/5 skip and middle-click fullscreen on YouTube and Prime Video.",
   "browser_specific_settings": {
     "gecko": {
       "id": "yt-sidebuttons@wodgey",
@@ -17,7 +17,9 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.youtube.com/*"
+        "*://*.youtube.com/*",
+        "*://*.primevideo.com/*",
+        "*://*.amazon.co.uk/*"
       ],
       "js": [
         "content.js"
