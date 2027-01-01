@@ -1,26 +1,28 @@
 "use strict";
-// Experimental sites are registered only once their permission has been granted
+// Experimental and added sites are registered only once their permission has been granted
 async function register() {
-  const have = new Set((await browser.scripting.getRegisteredContentScripts()).map((s) => s.id));
-  for (const id of Object.keys(SITES).filter((i) => SITES[i].experimental)) {
-    const matches = originsFor(id);
-    const want = await browser.permissions.contains({ origins: matches });
-    if (want && !have.has(id)) {
-      await browser.scripting.registerContentScripts(
-        [{ id, matches, js: ["shared.js", "content.js"], runAt: "document_start", persistAcrossSessions: true }]);
-    } else if (!want && have.has(id)) {
-      await browser.scripting.unregisterContentScripts({ ids: [id] });
-    }
+  loadCustom(await browser.storage.sync.get(null));
+  const want = [];
+  for (const id of Object.keys(SITES).filter((i) => SITES[i].experimental || SITES[i].custom)) {
+    if (await browser.permissions.contains({ origins: originsFor(id) })) want.push(id);
   }
+  const have = (await browser.scripting.getRegisteredContentScripts()).map((s) => s.id);
+  const stale = have.filter((id) => !want.includes(id));
+  if (stale.length) await browser.scripting.unregisterContentScripts({ ids: stale });
+  const fresh = want.filter((id) => !have.includes(id)).map((id) => ({ id, matches: originsFor(id),
+    js: ["shared.js", "content.js"], runAt: "document_start", allFrames: true, persistAcrossSessions: true }));
+  if (fresh.length) await browser.scripting.registerContentScripts(fresh);
 }
 let queue = Promise.resolve();
 const sync = () => (queue = queue.then(register).catch(console.error));
 
 // Coloured icon on supported, enabled sites; grey elsewhere
 async function paint(tab) {
+  const store = await browser.storage.sync.get(null);
+  loadCustom(store);
   let id;
   try { id = siteFor(new URL(tab.url).hostname); } catch { /* no access to this URL */ }
-  const on = id && resolve(await browser.storage.sync.get(null), id).enabled;
+  const on = id && resolve(store, id).enabled;
   browser.action.setIcon({ tabId: tab.id, path: on ? "icon.svg" : "icon-off.svg" });
 }
 const paintAll = async () => (await browser.tabs.query({})).forEach(paint);
@@ -40,4 +42,4 @@ browser.runtime.onStartup.addListener(sync);
 browser.permissions.onAdded.addListener(sync);
 browser.permissions.onRemoved.addListener(sync);
 browser.tabs.onUpdated.addListener((_id, change, tab) => { if (change.status || change.url) paint(tab); });
-browser.storage.onChanged.addListener(paintAll);
+browser.storage.onChanged.addListener(() => { sync(); paintAll(); });

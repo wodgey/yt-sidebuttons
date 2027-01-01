@@ -1,8 +1,11 @@
 "use strict";
-const ID = siteFor(location.hostname);
-const SITE = SITES[ID];
-let cfg = resolve({}, ID);
-const load = () => browser.storage.sync.get(null).then((s) => { cfg = resolve(s, ID); });
+let ID, SITE, cfg = { enabled: false };
+const load = () => browser.storage.sync.get(null).then((s) => {
+  loadCustom(s);
+  ID = siteFor(location.hostname);
+  SITE = SITES[ID];
+  cfg = ID ? resolve(s, ID) : { enabled: false };
+});
 load();
 browser.storage.onChanged.addListener(load);
 

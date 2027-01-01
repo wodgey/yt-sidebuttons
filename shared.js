@@ -16,6 +16,14 @@ var DEFAULTS = {
 var originsFor = (id) => SITES[id].hosts.map((h) => `*://*.${h}/*`);
 var siteFor = (hostname) => Object.keys(SITES).find((id) =>
   SITES[id].hosts.some((h) => hostname === h || hostname.endsWith("." + h)));
+// Sites added from the toolbar are stored as "site.<hostname>" with custom: true
+function loadCustom(store) {
+  for (const id in SITES) if (SITES[id].custom) delete SITES[id];
+  for (const [key, value] of Object.entries(store)) {
+    const host = key.slice(5);
+    if (key.startsWith("site.") && value.custom) SITES[host] = { name: host, hosts: [host], custom: true };
+  }
+}
 // stored keys: "general" and "site.<id>"
 function resolve(store, id) {
   const general = { ...DEFAULTS, ...store.general };

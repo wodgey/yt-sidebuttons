@@ -3,6 +3,7 @@ let store = {}, granted = {}, tab = "general";
 
 async function refresh() {
   store = await browser.storage.sync.get(null);
+  loadCustom(store);
   for (const id in SITES) granted[id] = await browser.permissions.contains({ origins: originsFor(id) });
   draw();
 }
@@ -32,9 +33,16 @@ function settings(values, set) {
   ];
 }
 
+async function remove(id) {
+  // permission first: it has to happen inside the click
+  await browser.permissions.remove({ origins: originsFor(id) });
+  await browser.storage.sync.remove("site." + id);
+  refresh();
+}
+
 function service(id) {
   const site = SITES[id];
-  return check(site.name + (site.experimental ? " (experimental)" : ""), active(id), (on) => {
+  const row = check(site.name + (site.experimental ? " (experimental)" : ""), active(id), (on) => {
     // permissions.request only works directly inside the click, so nothing is awaited first
     if (on && !granted[id]) {
       browser.permissions.request({ origins: originsFor(id) })
@@ -43,6 +51,8 @@ function service(id) {
       save("site." + id, { enabled: on });
     }
   });
+  if (site.custom) row.append(" ", el("button", { onclick: (e) => { e.preventDefault(); remove(id); } }, "Remove"));
+  return row;
 }
 
 function draw() {
@@ -58,7 +68,7 @@ function draw() {
       ...settings({ ...DEFAULTS, ...store.general }, (p) => save("general", p)));
   } else if (tab === "services") {
     panel.replaceChildren(...Object.keys(SITES).map(service),
-      el("small", {}, "Reload any open tab after ticking a service."));
+      el("small", {}, "Reload any open tab after ticking a service. To add another site, open it and use the toolbar button."));
   } else {
     const cfg = resolve(store, tab);
     const { enabled, useGeneral, ...values } = cfg;
