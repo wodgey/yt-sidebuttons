@@ -11,16 +11,41 @@ browser.storage.onChanged.addListener(load);
 
 const onScreen = (v) => v.offsetWidth && v.readyState;
 const area = (v) => v.offsetWidth * v.offsetHeight;
-const biggest = (root) => [...root.querySelectorAll("video")].filter(onScreen).sort((a, b) => area(b) - area(a))[0];
+
+// Some players (BBC iPlayer) bury the <video> inside shadow DOM, which querySelectorAll skips
+function deepAll(root, selector, out = []) {
+  const own = root.openOrClosedShadowRoot ?? root.shadowRoot;
+  if (own) deepAll(own, selector, out);
+  out.push(...root.querySelectorAll(selector));
+  for (const node of root.querySelectorAll("*")) {
+    const shadow = node.openOrClosedShadowRoot ?? node.shadowRoot;
+    if (shadow) deepAll(shadow, selector, out);
+  }
+  return out;
+}
+const parentOf = (node) => node.parentElement ?? node.getRootNode().host;
+
+let cached, missed = 0;
+function biggest(root) {
+  let list = [...root.querySelectorAll("video")].filter(onScreen);
+  if (!list.length && root === document) {
+    // searching every shadow root is slow, so remember the answer
+    if (cached?.isConnected && onScreen(cached)) return cached;
+    if (Date.now() - missed < 500) return;
+    list = deepAll(document, "video").filter(onScreen);
+    if (!list.length) missed = Date.now();
+  }
+  return (cached = list.sort((a, b) => area(b) - area(a))[0]);
+}
 
 // The outermost box about the same size as the video: normally the player with its controls
 function playerBox(video) {
   const v = video.getBoundingClientRect();
-  let box = video.parentElement;
-  while (box.parentElement && box.parentElement !== document.body) {
-    const r = box.parentElement.getBoundingClientRect();
+  let box = parentOf(video);
+  for (let up = parentOf(box); up && up !== document.body && up !== document.documentElement; up = parentOf(up)) {
+    const r = up.getBoundingClientRect();
     if (r.width > v.width * 1.05 || r.height > v.height * 1.25) break;
-    box = box.parentElement;
+    box = up;
   }
   return box;
 }
@@ -58,7 +83,7 @@ function show(video, text) {
     "transform:translate(-50%,-50%);z-index:2147483647;padding:8px 16px;border-radius:6px;" +
     "background:#000c;color:#fff;font:24px system-ui;pointer-events:none";
   label.textContent = text;
-  (document.fullscreenElement ?? document.documentElement).append(label);
+  (document.fullscreenElement ? video.parentNode : document.documentElement).append(label);
   clearTimeout(timer);
   timer = setTimeout(() => { label.remove(); total = 0; }, 800);
 }
@@ -86,7 +111,7 @@ function wake(video) {
   const r = video.getBoundingClientRect();
   wiggle = (wiggle + 7) % 40;
   video.dispatchEvent(new MouseEvent("mousemove",
-    { bubbles: true, clientX: r.left + r.width / 2 + wiggle, clientY: r.top + r.height / 2 }));
+    { bubbles: true, composed: true, clientX: r.left + r.width / 2 + wiggle, clientY: r.top + r.height / 2 }));
 }
 
 // Returns true if our own label should show the skip
@@ -136,7 +161,7 @@ for (const type of ["mousedown", "mouseup", "auxclick"]) {
     e.preventDefault(); // on mousedown this stops auto-scroll
     e.stopImmediatePropagation();
     if (type !== "mouseup") return;
-    const button = (SITE.fs && found.player.querySelector(SITE.fs)) || (!SITE.player && found.player.querySelector(FS_GUESS));
+    const button = (SITE.fs && found.player.querySelector(SITE.fs)) || (!SITE.player && deepAll(found.player, FS_GUESS)[0]);
     if (button) button.click();
     else if (document.fullscreenElement) document.exitFullscreen();
     else found.player.requestFullscreen(); // the player, not the whole page
