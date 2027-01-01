@@ -10,6 +10,19 @@ const onScreen = (v) => v.offsetWidth && v.readyState;
 const area = (v) => v.offsetWidth * v.offsetHeight;
 const biggest = (root) => [...root.querySelectorAll("video")].filter(onScreen).sort((a, b) => area(b) - area(a))[0];
 
+// The outermost box about the same size as the video: normally the player with its controls
+function playerBox(video) {
+  const v = video.getBoundingClientRect();
+  let box = video.parentElement;
+  while (box.parentElement && box.parentElement !== document.body) {
+    const r = box.parentElement.getBoundingClientRect();
+    if (r.width > v.width * 1.05 || r.height > v.height * 1.25) break;
+    box = box.parentElement;
+  }
+  return box;
+}
+const FS_GUESS = 'button[class*="fullscreen" i], button[aria-label*="full" i], button[title*="full" i]';
+
 // { player, video, hovering } for the player under the pointer (or the fullscreen one)
 function find(e) {
   let player, video, hovering;
@@ -27,7 +40,7 @@ function find(e) {
     if (video) {
       const r = video.getBoundingClientRect();
       hovering = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      player = video.closest(".video-js") ?? video.parentElement;
+      player = video.closest(".video-js") ?? playerBox(video);
     }
   }
   return video ? { player, video, hovering } : null;
@@ -120,10 +133,10 @@ for (const type of ["mousedown", "mouseup", "auxclick"]) {
     e.preventDefault(); // on mousedown this stops auto-scroll
     e.stopImmediatePropagation();
     if (type !== "mouseup") return;
-    const button = SITE.fs && found.player.querySelector(SITE.fs);
+    const button = (SITE.fs && found.player.querySelector(SITE.fs)) || (!SITE.player && found.player.querySelector(FS_GUESS));
     if (button) button.click();
     else if (document.fullscreenElement) document.exitFullscreen();
-    else (found.video.closest(".video-js") ?? document.documentElement).requestFullscreen();
+    else found.player.requestFullscreen(); // the player, not the whole page
   }, true);
 }
 

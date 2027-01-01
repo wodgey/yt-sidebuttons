@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "M4/M5 video skip",
-  "version": "2.0",
+  "version": "2.1",
   "description": "Mouse 4/5 skip, wheel volume and middle-click fullscreen on video sites.",
   "browser_specific_settings": {
     "gecko": {
